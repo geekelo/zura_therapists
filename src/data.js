@@ -173,6 +173,30 @@ export function greeting(name) {
   return `${part}, ${name}`
 }
 
+export function displayClock(hhmm) {
+  const [hours, mins] = hhmm.split(':').map(Number)
+  const suffix = hours >= 12 ? 'PM' : 'AM'
+  const hour = hours % 12 || 12
+  return `${hour}:${String(mins).padStart(2, '0')} ${suffix}`
+}
+
+export function displayShift(shift) {
+  const [start, end] = shift.split('–')
+  return `${displayClock(start)} – ${displayClock(end)}`
+}
+
+export function homeDate(iso) {
+  const [year, month, day] = iso.split('-').map(Number)
+  const date = new Date(year, month - 1, day)
+  const weekdayName = date.toLocaleDateString('en-GB', { weekday: 'long' })
+  const rest = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+  return `${weekdayName}, ${rest}`
+}
+
+export function taskStart(task) {
+  return (task.time || '').split('–')[0]
+}
+
 export function closedMonths(months) {
   return months.filter((month) => month.key < CURRENT_MONTH_KEY)
 }
@@ -837,6 +861,7 @@ function amaraBundle() {
       },
     ],
     attendance: amaraAttendance(),
+    belongings: { signedIn: false, items: [], at: '' },
     seenAnnouncements: ['a-roster', 'a-phones', 'a-heat', 'a-gifts'],
     seenTalk: ['j-playlist', 't-towels', 'lena-1', 'lena-2', 'ife-1', 'ife-2', 'noor-1', 'noor-2', 'amara-noor'],
   }
@@ -1235,6 +1260,7 @@ function noorBundle() {
       },
     ],
     attendance: noorAttendance(),
+    belongings: { signedIn: false, items: [], at: '' },
     seenAnnouncements: ['a-roster', 'a-phones', 'a-heat', 'a-gifts'],
     seenTalk: ['j-playlist', 't-towels', 'lena-1', 'lena-2', 'ife-1', 'ife-2', 'noor-1', 'noor-2', 'noor-amara'],
   }

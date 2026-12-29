@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useStore } from '../store'
 import { APP_TODAY, unreadAnnouncements, unreadTalk } from '../data'
 import Today from './Today'
@@ -37,6 +37,103 @@ const SCREENS = {
   chat: Chat,
 }
 
+const TABS = [
+  {
+    id: 'home',
+    label: 'Home',
+    primary: 'today',
+    routes: ['today', 'posts', 'accountability', 'chat', 'announcements', 'attendance'],
+    extras: [
+      { id: 'today', label: 'Home' },
+      { id: 'posts', label: 'Timeline' },
+      { id: 'chat', label: 'Chat' },
+      { id: 'announcements', label: 'Announcements' },
+      { id: 'attendance', label: 'Attendance' },
+    ],
+  },
+  {
+    id: 'rooms',
+    label: 'Rooms',
+    primary: 'tasks',
+    routes: ['tasks', 'sessions'],
+    extras: [
+      { id: 'tasks', label: 'Tasks' },
+      { id: 'sessions', label: 'Psychotherapy' },
+    ],
+  },
+  {
+    id: 'requests',
+    label: 'Requests',
+    primary: 'applications',
+    routes: ['applications', 'queries', 'escalate', 'messages'],
+    extras: [
+      { id: 'applications', label: 'Leave & funding' },
+      { id: 'queries', label: 'Queries' },
+      { id: 'escalate', label: 'Escalate' },
+      { id: 'messages', label: 'Messages' },
+    ],
+  },
+  {
+    id: 'profile',
+    label: 'Profile',
+    primary: 'bio',
+    routes: ['bio', 'learning', 'earnings', 'reviews'],
+    extras: [
+      { id: 'bio', label: 'My details' },
+      { id: 'learning', label: 'Learning' },
+      { id: 'earnings', label: 'Earnings' },
+      { id: 'reviews', label: 'Reviews' },
+    ],
+  },
+]
+
+function HomeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z" />
+    </svg>
+  )
+}
+
+function RoomsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4" y="4" width="7" height="7" rx="1.4" />
+      <rect x="13" y="4" width="7" height="7" rx="1.4" />
+      <rect x="4" y="13" width="7" height="7" rx="1.4" />
+      <rect x="13" y="13" width="7" height="7" rx="1.4" />
+    </svg>
+  )
+}
+
+function RequestsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 12.5 9.2 17 19 7" />
+    </svg>
+  )
+}
+
+function ProfileIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="7.5" />
+      <circle cx="12" cy="12" r="2.4" />
+    </svg>
+  )
+}
+
+const TAB_ICONS = {
+  home: HomeIcon,
+  rooms: RoomsIcon,
+  requests: RequestsIcon,
+  profile: ProfileIcon,
+}
+
+function tabFor(route) {
+  return TABS.find((tab) => tab.routes.includes(route)) || TABS[0]
+}
+
 export default function Shell() {
   const { therapist, bundle, house, route, go, logout, flash, clearFlash } = useStore()
   const mainRef = useRef(null)
@@ -46,15 +143,15 @@ export default function Shell() {
   const clockedIn = (bundle.attendance || []).some((day) => day.date === APP_TODAY && day.clockIn)
   const announceNew = unreadAnnouncements(house.announcements, bundle.seenAnnouncements).length
   const chatNew = unreadTalk(house.talk, therapist.name, bundle.seenTalk).length
-  const [moreOpen, setMoreOpen] = useState(false)
-  const tabIds = ['posts', 'attendance', 'chat', 'tasks']
+  const activeTab = tabFor(route)
+  const onHome = route === 'today'
 
   const groups = [
     {
       label: 'Work',
       items: [
+        { id: 'today', label: 'Home' },
         { id: 'posts', label: 'Posts' },
-        { id: 'today', label: 'Today' },
         { id: 'attendance', label: 'Attendance', dot: !clockedIn },
         { id: 'messages', label: 'Messages', badge: unread },
         { id: 'chat', label: 'Chat', badge: chatNew },
@@ -85,24 +182,14 @@ export default function Shell() {
   useEffect(() => {
     mainRef.current?.scrollTo(0, 0)
     window.scrollTo(0, 0)
-    setMoreOpen(false)
   }, [route])
 
   useEffect(() => {
-    document.body.classList.toggle('more-open', moreOpen)
-    return () => document.body.classList.remove('more-open')
-  }, [moreOpen])
+    document.body.classList.toggle('home-screen', onHome)
+    return () => document.body.classList.remove('home-screen')
+  }, [onHome])
 
-  useEffect(() => {
-    if (!moreOpen) return undefined
-    function onKey(event) {
-      if (event.key === 'Escape') setMoreOpen(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [moreOpen])
-
-  const Screen = SCREENS[route] || Posts
+  const Screen = SCREENS[route] || Today
 
   function current(id) {
     if (id === 'posts' && route === 'accountability') return true
@@ -125,8 +212,22 @@ export default function Shell() {
     )
   }
 
+  function tabBadge(tab) {
+    if (tab.id === 'home') return announceNew + chatNew
+    if (tab.id === 'rooms') return openTasks
+    if (tab.id === 'requests') return unread
+    if (tab.id === 'profile' && reviewDue) return 0
+    return 0
+  }
+
+  function tabDot(tab) {
+    if (tab.id === 'home') return !clockedIn
+    if (tab.id === 'profile') return reviewDue
+    return false
+  }
+
   return (
-    <div className="shell">
+    <div className={onHome ? 'shell home-shell' : 'shell'}>
       <aside className="sider">
         <div className="brand">
           <strong>Zura</strong>
@@ -156,7 +257,7 @@ export default function Shell() {
         </div>
       </aside>
       <div className="main" ref={mainRef}>
-        <div className="mobile-bar">
+        <div className={onHome ? 'mobile-bar home-mobile-bar' : 'mobile-bar'}>
           <div className="brand">
             <strong>Zura</strong>
             <span>{therapist.first}</span>
@@ -165,7 +266,7 @@ export default function Shell() {
             Sign out
           </button>
         </div>
-        <div className="page">
+        <div className={onHome ? 'page home-page' : 'page'}>
           {flash ? (
             <div className="flash" role="status">
               <p>{flash}</p>
@@ -174,79 +275,48 @@ export default function Shell() {
               </button>
             </div>
           ) : null}
+          {!onHome && activeTab.extras.length > 1 ? (
+            <div className="tab-rail" role="tablist" aria-label={`${activeTab.label} sections`}>
+              {activeTab.extras.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={current(item.id) || (item.id === 'posts' && route === 'accountability')}
+                  className={current(item.id) || (item.id === 'posts' && route === 'accountability') ? 'on' : ''}
+                  onClick={() => go(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <Screen />
         </div>
       </div>
-      <nav className="tabbar" aria-label="Floor">
-        {groups
-          .flatMap((group) => group.items)
-          .filter((item) => tabIds.includes(item.id))
-          .map((item) => (
+      <nav className="tabbar" aria-label="Staff">
+        {TABS.map((tab) => {
+          const Icon = TAB_ICONS[tab.id]
+          const on = activeTab.id === tab.id
+          const badge = tabBadge(tab)
+          return (
             <button
-              key={item.id}
+              key={tab.id}
               type="button"
-              className={current(item.id) ? 'tab on' : 'tab'}
-              aria-current={current(item.id) ? 'page' : undefined}
-              onClick={() => go(item.id)}
+              className={on ? 'tab on' : 'tab'}
+              aria-current={on ? 'page' : undefined}
+              onClick={() => go(tab.primary)}
             >
-              <span>{item.label}</span>
-              {item.badge ? <span className="badge">{item.badge}</span> : null}
-              {item.dot ? <span className="dot" aria-label="Due today" /> : null}
+              <span className="tab-icon">
+                <Icon />
+                {badge ? <span className="badge">{badge}</span> : null}
+                {tabDot(tab) ? <span className="dot" aria-label="Due today" /> : null}
+              </span>
+              <span>{tab.label}</span>
             </button>
-          ))}
-        <button
-          type="button"
-          className={(!tabIds.includes(route) && route !== 'accountability') || moreOpen ? 'tab on' : 'tab'}
-          aria-expanded={moreOpen}
-          aria-controls="more-menu"
-          onClick={() => setMoreOpen((open) => !open)}
-        >
-          <span>More</span>
-          {unread + announceNew > 0 ? <span className="badge">{unread + announceNew}</span> : null}
-          {reviewDue ? <span className="dot" aria-label="Due today" /> : null}
-        </button>
+          )
+        })}
       </nav>
-      {moreOpen ? (
-        <div className="more-sheet" onClick={() => setMoreOpen(false)}>
-          <div
-            id="more-menu"
-            className="more-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-label="More"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="more-head">
-              <strong>More</strong>
-              <button type="button" className="btn ghost small" onClick={() => setMoreOpen(false)}>
-                Close
-              </button>
-            </div>
-            {groups.map((group) => {
-              const items = group.items.filter((item) => !tabIds.includes(item.id))
-              if (!items.length) return null
-              return (
-                <div key={group.label}>
-                  <p className="more-label">{group.label}</p>
-                  {items.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={current(item.id) ? 'more-btn on' : 'more-btn'}
-                      aria-current={current(item.id) ? 'page' : undefined}
-                      onClick={() => go(item.id)}
-                    >
-                      <span>{item.label}</span>
-                      {item.badge ? <span className="badge">{item.badge}</span> : null}
-                      {item.dot ? <span className="dot" aria-label="Due today" /> : null}
-                    </button>
-                  ))}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      ) : null}
     </div>
   )
 }

@@ -32,6 +32,7 @@ function loadBundle(id) {
       if (parsed && Array.isArray(parsed.tasks) && Array.isArray(parsed.messages)) {
         const seed = createBundle(id)
         if (!Array.isArray(parsed.attendance)) parsed.attendance = seed.attendance
+        if (!parsed.belongings || typeof parsed.belongings !== 'object') parsed.belongings = seed.belongings
         if (!Array.isArray(parsed.seenAnnouncements)) parsed.seenAnnouncements = seed.seenAnnouncements
         if (!Array.isArray(parsed.seenTalk)) parsed.seenTalk = seed.seenTalk
         return parsed
@@ -69,7 +70,7 @@ function init() {
   if (id && THERAPISTS[id]) {
     return {
       therapistId: id,
-      route: 'posts',
+      route: 'today',
       flash: null,
       bundle: loadBundle(id),
       house,
@@ -79,7 +80,7 @@ function init() {
   }
   return {
     therapistId: null,
-    route: 'posts',
+    route: 'today',
     flash: null,
     bundle: null,
     house,
@@ -98,7 +99,7 @@ function reducer(state, action) {
       return {
         ...state,
         therapistId: action.id,
-        route: 'posts',
+        route: 'today',
         flash: null,
         bundle: loadBundle(action.id),
         selectedTaskId: null,
@@ -108,7 +109,7 @@ function reducer(state, action) {
       return {
         ...state,
         therapistId: null,
-        route: 'posts',
+        route: 'today',
         flash: null,
         bundle: null,
         selectedTaskId: null,
@@ -365,6 +366,32 @@ function reducer(state, action) {
         hours ? `Clocked out at ${action.time}. ${hours} on the floor.` : `Clocked out at ${action.time}.`,
       )
     }
+    case 'signBelongings': {
+      const current = state.bundle.belongings || { signedIn: false, items: [], at: '' }
+      if (current.signedIn) return { ...state, flash: 'Your belongings are already signed in.' }
+      const items = (action.items || []).filter(Boolean)
+      if (!items.length) return { ...state, flash: 'Choose at least one item to sign in.' }
+      return withBundle(
+        state,
+        (bundle) => ({
+          ...bundle,
+          belongings: { signedIn: true, items, at: action.time },
+        }),
+        `Belongings signed in at ${action.time}.`,
+      )
+    }
+    case 'returnBelongings': {
+      const current = state.bundle.belongings || { signedIn: false, items: [], at: '' }
+      if (!current.signedIn) return { ...state, flash: 'No belongings are signed in.' }
+      return withBundle(
+        state,
+        (bundle) => ({
+          ...bundle,
+          belongings: { signedIn: false, items: [], at: '' },
+        }),
+        'Belongings returned.',
+      )
+    }
     case 'ensureFloor': {
       let house = state.house
       let bundle = state.bundle
@@ -384,12 +411,20 @@ function reducer(state, action) {
           reports: Array.isArray(house.reports) ? house.reports : seed.reports,
         }
       }
-      if (bundle && state.therapistId && (!Array.isArray(bundle.seenAnnouncements) || !Array.isArray(bundle.seenTalk))) {
+      if (
+        bundle &&
+        state.therapistId &&
+        (!Array.isArray(bundle.seenAnnouncements) ||
+          !Array.isArray(bundle.seenTalk) ||
+          !bundle.belongings ||
+          typeof bundle.belongings !== 'object')
+      ) {
         const seed = createBundle(state.therapistId)
         bundle = {
           ...bundle,
           seenAnnouncements: Array.isArray(bundle.seenAnnouncements) ? bundle.seenAnnouncements : seed.seenAnnouncements,
           seenTalk: Array.isArray(bundle.seenTalk) ? bundle.seenTalk : seed.seenTalk,
+          belongings: bundle.belongings && typeof bundle.belongings === 'object' ? bundle.belongings : seed.belongings,
         }
       }
       if (house === state.house && bundle === state.bundle) return state
@@ -578,7 +613,11 @@ export function StoreProvider({ children }) {
         !Array.isArray(state.house.posts) ||
         !Array.isArray(state.house.reports))
     const bundleMissing =
-      state.bundle && (!Array.isArray(state.bundle.seenAnnouncements) || !Array.isArray(state.bundle.seenTalk))
+      state.bundle &&
+      (!Array.isArray(state.bundle.seenAnnouncements) ||
+        !Array.isArray(state.bundle.seenTalk) ||
+        !state.bundle.belongings ||
+        typeof state.bundle.belongings !== 'object')
     if (houseMissing || bundleMissing) dispatch({ type: 'ensureFloor' })
   }, [state.house, state.bundle])
 
@@ -648,6 +687,12 @@ export function StoreProvider({ children }) {
     },
     clockOut(time) {
       dispatch({ type: 'clockOut', time })
+    },
+    signBelongings(items, time) {
+      dispatch({ type: 'signBelongings', items, time })
+    },
+    returnBelongings() {
+      dispatch({ type: 'returnBelongings' })
     },
     seeAnnouncement(id) {
       dispatch({ type: 'seeAnnouncement', id })
