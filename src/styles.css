@@ -924,6 +924,134 @@ textarea { min-height: 110px; resize: vertical; }
   font-size: 13px;
 }
 
+.staff-screen {
+  max-width: 430px;
+  margin: 0 auto;
+  padding-bottom: 8px;
+}
+
+.cover-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0 0 22px;
+}
+
+.cover-card {
+  background: #d7efe8;
+  border-radius: 16px;
+  padding: 16px 14px 14px;
+  min-height: 92px;
+}
+
+.cover-card strong {
+  display: block;
+  color: #172033;
+  font-family: var(--sans);
+  font-size: 1.85rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.cover-card span {
+  display: block;
+  margin-top: 8px;
+  color: #5d7a74;
+  font-size: 0.92rem;
+}
+
+.update-feed,
+.notice-feed {
+  display: grid;
+  gap: 10px;
+}
+
+.update-row,
+.notice-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: #fff;
+  border: 0;
+  border-left: 4px solid #2f9e8f;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(23, 32, 51, 0.06);
+  padding: 14px 16px 14px 14px;
+}
+
+.update-row strong,
+.notice-row strong {
+  display: block;
+  color: #172033;
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+.update-row span,
+.notice-row span {
+  display: block;
+  margin-top: 4px;
+  color: #8b93a1;
+  font-size: 0.92rem;
+}
+
+.notice-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 16px;
+  background: #eceff3;
+  border-radius: 12px;
+}
+
+.notice-filters button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #6b7382;
+  font-weight: 600;
+}
+
+.notice-filters button.on {
+  background: #fff;
+  color: #172033;
+  box-shadow: 0 1px 4px rgba(23, 32, 51, 0.08);
+}
+
+.notice-row {
+  position: relative;
+  padding-bottom: 36px;
+}
+
+.unread-pill {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  font-style: normal;
+  background: #d7efe8;
+  color: #1f7a6d;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.card.post.on {
+  box-shadow: 0 0 0 2px #2f9e8f, var(--shadow);
+}
+
+.card.post {
+  scroll-margin-top: 88px;
+}
+
+.notice-feed,
+.update-feed {
+  padding-bottom: 8px;
+}
+
 .tab-rail {
   display: none;
   gap: 8px;

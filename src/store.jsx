@@ -76,6 +76,8 @@ function init() {
       house,
       selectedTaskId: null,
       selectedMessageId: null,
+      selectedPostId: null,
+      selectedAnnouncementId: null,
     }
   }
   return {
@@ -86,6 +88,8 @@ function init() {
     house,
     selectedTaskId: null,
     selectedMessageId: null,
+    selectedPostId: null,
+    selectedAnnouncementId: null,
   }
 }
 
@@ -104,6 +108,8 @@ function reducer(state, action) {
         bundle: loadBundle(action.id),
         selectedTaskId: null,
         selectedMessageId: null,
+        selectedPostId: null,
+        selectedAnnouncementId: null,
       }
     case 'logout':
       return {
@@ -114,6 +120,8 @@ function reducer(state, action) {
         bundle: null,
         selectedTaskId: null,
         selectedMessageId: null,
+        selectedPostId: null,
+        selectedAnnouncementId: null,
       }
     case 'go':
       return {
@@ -122,6 +130,9 @@ function reducer(state, action) {
         flash: null,
         selectedTaskId: action.selectedTaskId !== undefined ? action.selectedTaskId : state.selectedTaskId,
         selectedMessageId: action.selectedMessageId !== undefined ? action.selectedMessageId : state.selectedMessageId,
+        selectedPostId: action.selectedPostId !== undefined ? action.selectedPostId : state.selectedPostId,
+        selectedAnnouncementId:
+          action.selectedAnnouncementId !== undefined ? action.selectedAnnouncementId : state.selectedAnnouncementId,
       }
     case 'clearFlash':
       return { ...state, flash: null }
@@ -645,6 +656,12 @@ export function StoreProvider({ children }) {
     },
     openTask(id) {
       dispatch({ type: 'go', route: 'tasks', selectedTaskId: id })
+    },
+    openPost(id) {
+      dispatch({ type: 'go', route: 'post', selectedPostId: id })
+    },
+    openAnnouncement(id) {
+      dispatch({ type: 'go', route: 'announcements', selectedAnnouncementId: id })
     },
     selectTask(id) {
       dispatch({ type: 'selectTask', id })

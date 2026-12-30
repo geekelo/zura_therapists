@@ -9,16 +9,25 @@ const FILTERS = [
 ]
 
 export default function Announcements() {
-  const { house, bundle, seeAnnouncement } = useStore()
-  const [filter, setFilter] = useState('new')
+  const { house, bundle, seeAnnouncement, selectedAnnouncementId } = useStore()
+  const selected = (house.announcements || []).find((item) => item.id === selectedAnnouncementId)
+  const [filter, setFilter] = useState(selected && selected.date < ANNOUNCE_NEW_FROM ? 'older' : 'new')
   const seen = new Set(bundle.seenAnnouncements || [])
   const items = (house.announcements || [])
     .filter((item) => (filter === 'new' ? item.date >= ANNOUNCE_NEW_FROM : item.date < ANNOUNCE_NEW_FROM))
     .slice()
     .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time))
-  const [picked, setPicked] = useState('')
+  const [picked, setPicked] = useState(selectedAnnouncementId || '')
   const activeId = items.some((item) => item.id === picked) ? picked : items[0]?.id
   const active = items.find((item) => item.id === activeId)
+
+  useEffect(() => {
+    if (!selectedAnnouncementId) return
+    const item = (house.announcements || []).find((entry) => entry.id === selectedAnnouncementId)
+    if (!item) return
+    setFilter(item.date >= ANNOUNCE_NEW_FROM ? 'new' : 'older')
+    setPicked(item.id)
+  }, [selectedAnnouncementId, house.announcements])
 
   useEffect(() => {
     if (active && !seen.has(active.id)) seeAnnouncement(active.id)
