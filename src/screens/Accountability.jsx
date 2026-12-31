@@ -43,7 +43,7 @@ export default function Accountability() {
         lede="Reports the floor has filed, newest first. This is the record. It is not a post on the timeline."
       >
         <button type="button" className="btn ghost" onClick={() => go('posts')}>
-          Back to posts
+          Back to timeline
         </button>
       </PageHead>
 

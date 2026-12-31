@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useStore } from '../store'
-import { APP_TODAY, unreadAnnouncements, unreadTalk } from '../data'
+import { APP_TODAY, unreadAnnouncements, unreadNotificationCount, unreadTalk } from '../data'
 import Today from './Today'
 import Messages from './Messages'
 import Tasks from './Tasks'
@@ -16,10 +16,14 @@ import Attendance from './Attendance'
 import Announcements from './Announcements'
 import Chat from './Chat'
 import Posts from './Posts'
+import Timeline from './Timeline'
+import Notifications from './Notifications'
 import Accountability from './Accountability'
 
 const SCREENS = {
-  posts: Posts,
+  posts: Timeline,
+  post: Posts,
+  notifications: Notifications,
   accountability: Accountability,
   today: Today,
   messages: Messages,
@@ -42,10 +46,11 @@ const TABS = [
     id: 'home',
     label: 'Home',
     primary: 'today',
-    routes: ['today', 'posts', 'accountability', 'chat', 'announcements', 'attendance'],
+    routes: ['today', 'posts', 'post', 'notifications', 'accountability', 'chat', 'announcements', 'attendance'],
     extras: [
       { id: 'today', label: 'Home' },
       { id: 'posts', label: 'Timeline' },
+      { id: 'notifications', label: 'Notifications' },
       { id: 'chat', label: 'Chat' },
       { id: 'announcements', label: 'Announcements' },
       { id: 'attendance', label: 'Attendance' },
@@ -142,16 +147,19 @@ export default function Shell() {
   const reviewDue = !bundle.team.some((review) => review.date === APP_TODAY && review.from === therapist.name)
   const clockedIn = (bundle.attendance || []).some((day) => day.date === APP_TODAY && day.clockIn)
   const announceNew = unreadAnnouncements(house.announcements, bundle.seenAnnouncements).length
+  const noticeNew = unreadNotificationCount({ house, bundle, therapist })
   const chatNew = unreadTalk(house.talk, therapist.name, bundle.seenTalk).length
   const activeTab = tabFor(route)
   const onHome = route === 'today'
+  const onConcept = route === 'posts' || route === 'notifications'
 
   const groups = [
     {
       label: 'Work',
       items: [
         { id: 'today', label: 'Home' },
-        { id: 'posts', label: 'Posts' },
+        { id: 'posts', label: 'Timeline' },
+        { id: 'notifications', label: 'Notifications', badge: noticeNew },
         { id: 'attendance', label: 'Attendance', dot: !clockedIn },
         { id: 'messages', label: 'Messages', badge: unread },
         { id: 'chat', label: 'Chat', badge: chatNew },
@@ -185,14 +193,14 @@ export default function Shell() {
   }, [route])
 
   useEffect(() => {
-    document.body.classList.toggle('home-screen', onHome)
+    document.body.classList.toggle('home-screen', onHome || onConcept)
     return () => document.body.classList.remove('home-screen')
-  }, [onHome])
+  }, [onHome, onConcept])
 
   const Screen = SCREENS[route] || Today
 
   function current(id) {
-    if (id === 'posts' && route === 'accountability') return true
+    if (id === 'posts' && (route === 'accountability' || route === 'post')) return true
     return route === id
   }
 
@@ -227,7 +235,7 @@ export default function Shell() {
   }
 
   return (
-    <div className={onHome ? 'shell home-shell' : 'shell'}>
+    <div className={onHome || onConcept ? 'shell home-shell' : 'shell'}>
       <aside className="sider">
         <div className="brand">
           <strong>Zura</strong>
@@ -257,7 +265,7 @@ export default function Shell() {
         </div>
       </aside>
       <div className="main" ref={mainRef}>
-        <div className={onHome ? 'mobile-bar home-mobile-bar' : 'mobile-bar'}>
+        <div className={onHome || onConcept ? 'mobile-bar home-mobile-bar' : 'mobile-bar'}>
           <div className="brand">
             <strong>Zura</strong>
             <span>{therapist.first}</span>
@@ -266,7 +274,7 @@ export default function Shell() {
             Sign out
           </button>
         </div>
-        <div className={onHome ? 'page home-page' : 'page'}>
+        <div className={onHome || onConcept ? 'page home-page' : 'page'}>
           {flash ? (
             <div className="flash" role="status">
               <p>{flash}</p>
@@ -275,7 +283,7 @@ export default function Shell() {
               </button>
             </div>
           ) : null}
-          {!onHome && activeTab.extras.length > 1 ? (
+          {!onHome && !onConcept && activeTab.extras.length > 1 ? (
             <div className="tab-rail" role="tablist" aria-label={`${activeTab.label} sections`}>
               {activeTab.extras.map((item) => (
                 <button

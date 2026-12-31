@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { APP_TODAY, POST_LABELS, clockStamp, postLabel, whenLabel } from '../data'
 import { Empty, Field, PageHead, Pill, Segment } from '../ui'
@@ -20,7 +20,7 @@ function byNewest(a, b) {
 }
 
 export default function Posts() {
-  const { therapist, house, go, addPost, addComment } = useStore()
+  const { therapist, house, go, addPost, addComment, selectedPostId } = useStore()
   const people = [therapist.name, ...therapist.peers]
   const [filter, setFilter] = useState('all')
   const [label, setLabel] = useState('reminder')
@@ -34,8 +34,9 @@ export default function Posts() {
   const posts = house.posts || []
 
   const visible = useMemo(() => {
-    return posts
+    const list = posts
       .filter((post) => {
+        if (selectedPostId && post.id === selectedPostId) return true
         if (filter === 'all') return true
         if (post.label !== filter) return false
         if (filter === 'task') return post.to === therapist.name || post.from === therapist.name
@@ -43,7 +44,18 @@ export default function Posts() {
       })
       .slice()
       .sort(byNewest)
-  }, [posts, filter, therapist.name])
+    if (!selectedPostId) return list
+    return list.slice().sort((a, b) => {
+      if (a.id === selectedPostId) return -1
+      if (b.id === selectedPostId) return 1
+      return 0
+    })
+  }, [posts, filter, therapist.name, selectedPostId])
+
+  useEffect(() => {
+    if (!selectedPostId) return
+    document.getElementById(`post-${selectedPostId}`)?.scrollIntoView({ block: 'nearest' })
+  }, [selectedPostId])
 
   function publish(event) {
     event.preventDefault()
@@ -82,9 +94,13 @@ export default function Posts() {
     <>
       <PageHead
         eyebrow={`${therapist.branch} · ${whenLabel(APP_TODAY)}`}
-        title="Posts"
+        title={selectedPostId ? 'Post' : 'Posts'}
         lede="Tasks, queries, sanctions, reminders, and assigned sessions, in the order they landed. A comment stays on the post."
-      />
+      >
+        <button type="button" className="btn ghost" onClick={() => go('posts')}>
+          Timeline
+        </button>
+      </PageHead>
 
       <form className="post-compose" onSubmit={publish}>
         <select aria-label="Label" value={label} onChange={(event) => setLabel(event.target.value)}>
@@ -141,7 +157,11 @@ export default function Posts() {
             const comments = post.comments || []
             const open = commentFor === post.id
             return (
-              <article key={post.id} className="card post">
+              <article
+                key={post.id}
+                id={`post-${post.id}`}
+                className={post.id === selectedPostId ? 'card post on' : 'card post'}
+              >
                 <header className="post-top">
                   <span className="avatar sm" aria-hidden="true">
                     {initials(post.from)}

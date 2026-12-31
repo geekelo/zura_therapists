@@ -1640,3 +1640,192 @@ export function createHouse() {
 export function uid() {
   return Math.random().toString(36).slice(2, 9)
 }
+
+export const FLOOR_NOW = '10:30'
+
+export const FLOOR_STAFF = [
+  { name: 'House desk', start: '08:00', end: '16:00' },
+  { name: 'Lena Visser', start: '08:00', end: '16:00' },
+  { name: 'Housekeeping lead', start: '08:00', end: '16:30' },
+  { name: 'Jonas Bakker', start: '08:30', end: '17:30' },
+  { name: 'Amara Cole', start: '09:00', end: '17:00' },
+  { name: 'Tobi Adeyemi', start: '09:00', end: '17:00' },
+  { name: 'Floor runner', start: '09:00', end: '17:00' },
+  { name: 'Ife Salami', start: '10:00', end: '18:00' },
+  { name: 'Noor Vermeer', start: '11:00', end: '19:00' },
+  { name: 'Social lead', start: '11:00', end: '19:00' },
+  { name: 'Suite cover', start: '11:00', end: '19:00' },
+  { name: 'Evening desk', start: '14:00', end: '21:00' },
+]
+
+export function coverageCounts(therapist, bundle) {
+  const today = (bundle.attendance || []).find((day) => day.date === APP_TODAY)
+  const youIn = Boolean(today?.clockIn && !today.clockOut)
+  const now = minutesOf(FLOOR_NOW)
+  const laterStarts = FLOOR_STAFF.map((person) => person.start)
+    .filter((start) => minutesOf(start) > now)
+    .sort((a, b) => minutesOf(a) - minutesOf(b))
+  const nextStart = laterStarts[0]
+  let present = 0
+  let next = 0
+  for (const person of FLOOR_STAFF) {
+    const isYou = person.name === therapist.name
+    const onShift = minutesOf(person.start) <= now && now < minutesOf(person.end)
+    if (isYou) {
+      if (youIn) present += 1
+    } else if (onShift) {
+      present += 1
+    }
+    if (nextStart && person.start === nextStart) next += 1
+  }
+  return { present, next, nextStart }
+}
+
+function stampKey(date, time) {
+  return `${date}T${(time || '00:00').slice(0, 5)}`
+}
+
+function byNewestStamp(a, b) {
+  return stampKey(b.date, b.time).localeCompare(stampKey(a.date, a.time))
+}
+
+export function isRosterNote(item) {
+  return item?.id === 'a-roster' || /roster/i.test(item?.title || '')
+}
+
+export function isStandardsPost(post) {
+  if (!post) return false
+  if (post.label === 'task' || post.label === 'session' || post.label === 'group') return false
+  if (post.label === 'sanction') return true
+  return /suite|room|standard|hygiene|reset|corridor|locker/i.test(post.title || '')
+}
+
+export function timelineUpdates({ house, bundle, therapist }) {
+  const announcements = (house.announcements || []).slice().sort(byNewestStamp)
+  const posts = (house.posts || []).slice().sort(byNewestStamp)
+  const tasks = (bundle.tasks || []).filter((task) => task.date === APP_TODAY && task.status !== 'done')
+  const workTasks = tasks.filter((task) => task.type !== 'social').slice().sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+  const socialTasks = (bundle.tasks || [])
+    .filter((task) => task.type === 'social' && task.status !== 'done')
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date) || (a.time || '').localeCompare(b.time || ''))
+  const standards = posts.filter(
+    (post) => isStandardsPost(post) && (!post.to || post.to === therapist.name || post.from === therapist.name),
+  )
+  const latestAnnouncement = announcements[0]
+  const latestTask = workTasks.find((task) => task.type === 'cleaning') || workTasks[0]
+  const latestSocial = socialTasks[0]
+  const latestStandard = standards[0]
+  const rows = []
+
+  if (latestAnnouncement) {
+    rows.push({
+      id: `ann-${latestAnnouncement.id}`,
+      kind: 'announcement',
+      title: latestAnnouncement.title,
+      meta: `Announcement · ${displayClock(latestAnnouncement.time)}`,
+      target: { route: 'announcements', selectedAnnouncementId: latestAnnouncement.id },
+    })
+  }
+  if (latestTask) {
+    rows.push({
+      id: `task-${latestTask.id}`,
+      kind: 'task',
+      title: latestTask.title,
+      meta: latestTask.date === APP_TODAY ? 'Task · Due today' : `Task · ${whenLabel(latestTask.date)}`,
+      target: { route: 'tasks', selectedTaskId: latestTask.id },
+    })
+  }
+  if (latestSocial) {
+    const start = (latestSocial.time || '').split('–')[0]
+    rows.push({
+      id: `social-${latestSocial.id}`,
+      kind: 'social',
+      title: latestSocial.title,
+      meta: start ? `Social media · ${displayClock(start)}` : 'Social media',
+      target: { route: 'tasks', selectedTaskId: latestSocial.id },
+    })
+  }
+  if (latestStandard) {
+    rows.push({
+      id: `post-${latestStandard.id}`,
+      kind: 'standard',
+      title: latestStandard.title,
+      meta: `Room update · ${whenLabel(latestStandard.date)} · ${displayClock(latestStandard.time)}`,
+      target: { route: 'post', selectedPostId: latestStandard.id },
+    })
+  }
+  return rows
+}
+
+function firstSentence(text) {
+  const value = (text || '').trim()
+  const cut = value.split(/(?<=\.)\s/)[0]
+  return cut || value
+}
+
+export function staffNotifications({ house, bundle, therapist }) {
+  const seen = new Set(bundle.seenAnnouncements || [])
+  const items = []
+
+  for (const item of (house.announcements || []).slice().sort(byNewestStamp)) {
+    const roster = isRosterNote(item)
+    items.push({
+      id: `ann-${item.id}`,
+      kind: roster ? 'roster' : 'announcement',
+      title: roster ? 'Roster update' : 'New announcement',
+      body: roster ? firstSentence(item.body) : item.title,
+      unread: !seen.has(item.id),
+      date: item.date,
+      time: item.time,
+      target: { route: 'announcements', selectedAnnouncementId: item.id },
+    })
+  }
+
+  for (const task of (bundle.tasks || [])
+    .filter((entry) => entry.status !== 'done')
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date) || (a.time || '').localeCompare(b.time || ''))) {
+    const start = (task.time || '').split('–')[0]
+    items.push({
+      id: `task-${task.id}`,
+      kind: 'task',
+      title: 'Task assigned to you',
+      body: task.place ? `${task.title} · ${task.place}` : task.title,
+      unread: task.status === 'assigned',
+      date: task.date,
+      time: start || '00:00',
+      target: { route: 'tasks', selectedTaskId: task.id },
+    })
+  }
+
+  const standards = (house.posts || [])
+    .filter((post) => isStandardsPost(post) && (!post.to || post.to === therapist.name || post.from === therapist.name))
+    .slice()
+    .sort(byNewestStamp)
+
+  for (const post of standards) {
+    items.push({
+      id: `post-${post.id}`,
+      kind: 'standard',
+      title: 'Standards updated',
+      body: post.title,
+      unread: post.date >= ANNOUNCE_NEW_FROM,
+      date: post.date,
+      time: post.time,
+      target: { route: 'post', selectedPostId: post.id },
+    })
+  }
+
+  const sorted = items.sort(byNewestStamp)
+  const featured = []
+  for (const kind of ['announcement', 'task', 'standard', 'roster']) {
+    const item = sorted.find((entry) => entry.kind === kind)
+    if (item) featured.push(item)
+  }
+  return [...featured, ...sorted.filter((item) => !featured.includes(item))]
+}
+
+export function unreadNotificationCount(payload) {
+  return staffNotifications(payload).filter((item) => item.unread).length
+}

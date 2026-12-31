@@ -134,6 +134,9 @@ export default function Today() {
         <button type="button" onClick={() => go('announcements')}>
           Announcements
         </button>
+        <button type="button" onClick={() => go('notifications')}>
+          Notifications
+        </button>
         <button type="button" onClick={() => go('attendance')}>
           Attendance
         </button>
