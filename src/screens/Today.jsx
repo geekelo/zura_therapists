@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { useStore } from '../store'
 import {
   APP_TODAY,
+  afterClockOutRoute,
   clockStamp,
   describeDay,
   displayClock,
@@ -9,11 +9,11 @@ import {
   greeting,
   homeDate,
   minutesOf,
+  normalizeBelongings,
   taskStart,
 } from '../data'
 
 const HOME_PLACE = 'Port Harcourt'
-const BELONGING_ITEMS = ['Phone', 'Bag', 'Keys']
 
 function dueBeforeNoon(task) {
   const start = taskStart(task)
@@ -21,16 +21,15 @@ function dueBeforeNoon(task) {
 }
 
 export default function Today() {
-  const { therapist, bundle, clockIn, clockOut, go, signBelongings, returnBelongings } = useStore()
+  const { therapist, bundle, clockIn, clockOut, go } = useStore()
   const today = (bundle.attendance || []).find((day) => day.date === APP_TODAY)
   const view = describeDay(today, therapist.shift)
   const stillIn = Boolean(today?.clockIn && !today.clockOut)
   const closed = Boolean(today?.clockOut)
   const todayTasks = bundle.tasks.filter((task) => task.date === APP_TODAY && task.status !== 'done')
   const dueSoon = todayTasks.filter(dueBeforeNoon)
-  const belongings = bundle.belongings || { signedIn: false, items: [], at: '' }
-  const [belongingsOpen, setBelongingsOpen] = useState(false)
-  const [picked, setPicked] = useState(['Phone', 'Bag'])
+  const belongings = normalizeBelongings(bundle.belongings)
+  const belongingNames = belongings.items.map((item) => item.name)
 
   const statusLabel = closed
     ? 'Shift closed'
@@ -46,14 +45,9 @@ export default function Today() {
       ? `On the floor since ${displayClock(today.clockIn)}`
       : `Scheduled ${displayShift(therapist.shift)}`
 
-  function toggleItem(item) {
-    setPicked((current) => (current.includes(item) ? current.filter((entry) => entry !== item) : [...current, item]))
-  }
-
-  function submitBelongings(event) {
-    event.preventDefault()
-    signBelongings(picked, clockStamp())
-    setBelongingsOpen(false)
+  function leaveShift() {
+    clockOut(clockStamp())
+    go(afterClockOutRoute(belongings))
   }
 
   return (
@@ -81,27 +75,27 @@ export default function Today() {
           </button>
         ) : null}
         {stillIn ? (
-          <button type="button" className="home-btn primary" onClick={() => clockOut(clockStamp())}>
+          <button type="button" className="home-btn primary" onClick={leaveShift}>
             Clock Out
           </button>
         ) : null}
         {closed ? (
-          <button type="button" className="home-btn primary" disabled>
-            Shift closed
+          <button type="button" className="home-btn primary" onClick={() => go(belongings.signedIn ? 'endshift' : 'shift')}>
+            {belongings.signedIn ? 'Finish belongings' : 'Shift complete'}
           </button>
         ) : null}
         {belongings.signedIn ? (
-          <button type="button" className="home-btn secondary" onClick={() => returnBelongings()}>
+          <button type="button" className="home-btn secondary" onClick={() => go(closed ? 'endshift' : 'belongings')}>
             Return belongings
           </button>
         ) : (
-          <button type="button" className="home-btn secondary" onClick={() => setBelongingsOpen(true)}>
+          <button type="button" className="home-btn secondary" onClick={() => go('belongings')}>
             Sign in belongings
           </button>
         )}
         {belongings.signedIn ? (
           <p className="home-note">
-            {belongings.items.join(', ')} signed in
+            {belongingNames.join(', ')} signed in
             {belongings.at ? ` at ${displayClock(belongings.at)}` : ''}.
           </p>
         ) : null}
@@ -118,7 +112,7 @@ export default function Today() {
               {dueSoon.length} due before 12 PM
             </span>
           </div>
-          <button type="button" className="today-view" onClick={() => go('tasks')}>
+          <button type="button" className="today-view" onClick={() => go('tasks', { selectedTaskId: null })}>
             View
           </button>
         </article>
@@ -131,7 +125,7 @@ export default function Today() {
         <button type="button" onClick={() => go('chat')}>
           Chat
         </button>
-        <button type="button" onClick={() => go('announcements')}>
+        <button type="button" onClick={() => go('announcements', { selectedAnnouncementId: null })}>
           Announcements
         </button>
         <button type="button" onClick={() => go('notifications')}>
@@ -141,39 +135,6 @@ export default function Today() {
           Attendance
         </button>
       </nav>
-
-      {belongingsOpen ? (
-        <div className="belongings-sheet" onClick={() => setBelongingsOpen(false)}>
-          <form
-            className="belongings-panel"
-            onClick={(event) => event.stopPropagation()}
-            onSubmit={submitBelongings}
-          >
-            <div className="belongings-head">
-              <strong>Sign in belongings</strong>
-              <button type="button" className="btn ghost small" onClick={() => setBelongingsOpen(false)}>
-                Close
-              </button>
-            </div>
-            <p>Leave personal items at the staff door before you step onto the floor.</p>
-            <div className="belongings-list">
-              {BELONGING_ITEMS.map((item) => (
-                <label key={item} className="check">
-                  <input
-                    type="checkbox"
-                    checked={picked.includes(item)}
-                    onChange={() => toggleItem(item)}
-                  />
-                  <span>{item}</span>
-                </label>
-              ))}
-            </div>
-            <button type="submit" className="home-btn primary" disabled={!picked.length}>
-              Sign in
-            </button>
-          </form>
-        </div>
-      ) : null}
     </div>
   )
 }

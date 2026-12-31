@@ -1,80 +1,92 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
-import { ANNOUNCE_NEW_FROM, whenLabel } from '../data'
-import { PageHead, Segment, Empty, Pill } from '../ui'
+import { displayClock, whenLabel } from '../data'
 
 const FILTERS = [
-  { id: 'new', label: 'New' },
-  { id: 'older', label: 'Older' },
+  { id: 'all', label: 'All' },
+  { id: 'unread', label: 'Unread' },
 ]
 
+function firstSentence(text) {
+  const value = (text || '').trim()
+  return value.split(/(?<=\.)\s/)[0] || value
+}
+
 export default function Announcements() {
-  const { house, bundle, seeAnnouncement, selectedAnnouncementId } = useStore()
-  const selected = (house.announcements || []).find((item) => item.id === selectedAnnouncementId)
-  const [filter, setFilter] = useState(selected && selected.date < ANNOUNCE_NEW_FROM ? 'older' : 'new')
+  const { house, bundle, seeAnnouncement, selectedAnnouncementId, go } = useStore()
+  const [filter, setFilter] = useState('all')
   const seen = new Set(bundle.seenAnnouncements || [])
   const items = (house.announcements || [])
-    .filter((item) => (filter === 'new' ? item.date >= ANNOUNCE_NEW_FROM : item.date < ANNOUNCE_NEW_FROM))
     .slice()
     .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time))
-  const [picked, setPicked] = useState(selectedAnnouncementId || '')
-  const activeId = items.some((item) => item.id === picked) ? picked : items[0]?.id
-  const active = items.find((item) => item.id === activeId)
-
-  useEffect(() => {
-    if (!selectedAnnouncementId) return
-    const item = (house.announcements || []).find((entry) => entry.id === selectedAnnouncementId)
-    if (!item) return
-    setFilter(item.date >= ANNOUNCE_NEW_FROM ? 'new' : 'older')
-    setPicked(item.id)
-  }, [selectedAnnouncementId, house.announcements])
+  const visible = filter === 'unread' ? items.filter((item) => !seen.has(item.id)) : items
+  const active = items.find((item) => item.id === selectedAnnouncementId)
 
   useEffect(() => {
     if (active && !seen.has(active.id)) seeAnnouncement(active.id)
   }, [active])
 
+  if (active) {
+    return (
+      <div className="staff-screen">
+        <header className="staff-home-head">
+          <button type="button" className="staff-back" onClick={() => go('announcements', { selectedAnnouncementId: null })}>
+            Announcements
+          </button>
+          <h1>{active.title}</h1>
+          <p>
+            {active.from} · {whenLabel(active.date)} · {displayClock(active.time)}
+          </p>
+        </header>
+        <article className="announce-body">
+          <p>{active.body}</p>
+        </article>
+      </div>
+    )
+  }
+
   return (
-    <>
-      <PageHead
-        eyebrow="House"
-        title="Announcements"
-        lede="Notes from the desk and the leads. New is this week. Older stays here so you can look a note up later."
-      />
-      <Segment label="Announcement age" value={filter} onChange={setFilter} options={FILTERS} />
-      {items.length === 0 ? (
-        <Empty>{filter === 'new' ? 'Nothing new this week.' : 'No older notes yet.'}</Empty>
+    <div className="staff-screen">
+      <header className="staff-home-head">
+        <h1>Announcements</h1>
+        <p>Official staff updates</p>
+      </header>
+      <div className="notice-filters" role="tablist" aria-label="Announcement filter">
+        {FILTERS.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            role="tab"
+            aria-selected={filter === option.id}
+            className={filter === option.id ? 'on' : ''}
+            onClick={() => setFilter(option.id)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      {visible.length === 0 ? (
+        <p className="empty">{filter === 'unread' ? 'Nothing unread.' : 'No announcements yet.'}</p>
       ) : (
-        <div className="master">
-          <div className="card rows">
-            {items.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={item.id === activeId ? 'row on' : 'row'}
-                onClick={() => setPicked(item.id)}
-              >
-                <span className="row-top">
-                  <span className="kicker">
-                    {whenLabel(item.date)} · {item.time}
-                  </span>
-                  {seen.has(item.id) ? null : <Pill tone="gold">New</Pill>}
-                </span>
-                <strong className="row-title">{item.title}</strong>
-                <span className="meta">{item.from}</span>
-              </button>
-            ))}
-          </div>
-          {active ? (
-            <article className="card detail">
-              <p className="kicker">
-                {active.from} · {whenLabel(active.date)} · {active.time}
-              </p>
-              <h2>{active.title}</h2>
-              <p>{active.body}</p>
-            </article>
-          ) : null}
+        <div className="notice-feed">
+          {visible.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="notice-row announce-row"
+              onClick={() => go('announcements', { selectedAnnouncementId: item.id })}
+            >
+              <strong>{item.title}</strong>
+              <span>
+                {whenLabel(item.date)} · {displayClock(item.time)}
+              </span>
+              <span>{firstSentence(item.body)}</span>
+              {seen.has(item.id) ? null : <em className="unread-pill">Unread</em>}
+              <span className="announce-open">Open announcement</span>
+            </button>
+          ))}
         </div>
       )}
-    </>
+    </div>
   )
 }

@@ -91,6 +91,23 @@ export function hoursBetween(start, end) {
   return mins ? `${hours}h ${mins}m` : `${hours}h`
 }
 
+export function dutyBetween(start, end) {
+  return hoursBetween(start, end) || '0h'
+}
+
+export function taskDueLabel(task) {
+  const end = (task.time || '').split('–')[1] || (task.time || '').split('–')[0]
+  if (!end) return whenLabel(task.date)
+  if (task.date === APP_TODAY) return `Due today, ${displayClock(end)}`
+  return `Due ${prettyDate(task.date)}, ${displayClock(end)}`
+}
+
+export function taskDeadline(task) {
+  const end = (task.time || '').split('–')[1] || (task.time || '').split('–')[0]
+  if (!end) return whenLabel(task.date)
+  return `${whenLabel(task.date)}, ${displayClock(end)}`
+}
+
 export function describeDay(record, shift) {
   if (!record) return { status: 'due', hours: '', late: false }
   if (record.kind === 'leave') return { status: 'leave', hours: '', late: false }
@@ -861,7 +878,7 @@ function amaraBundle() {
       },
     ],
     attendance: amaraAttendance(),
-    belongings: { signedIn: false, items: [], at: '' },
+    belongings: emptyBelongings('ZURA-4418'),
     seenAnnouncements: ['a-roster', 'a-phones', 'a-heat', 'a-gifts'],
     seenTalk: ['j-playlist', 't-towels', 'lena-1', 'lena-2', 'ife-1', 'ife-2', 'noor-1', 'noor-2', 'amara-noor'],
   }
@@ -1260,15 +1277,108 @@ function noorBundle() {
       },
     ],
     attendance: noorAttendance(),
-    belongings: { signedIn: false, items: [], at: '' },
+    belongings: emptyBelongings('ZURA-2207'),
     seenAnnouncements: ['a-roster', 'a-phones', 'a-heat', 'a-gifts'],
     seenTalk: ['j-playlist', 't-towels', 'lena-1', 'lena-2', 'ife-1', 'ife-2', 'noor-1', 'noor-2', 'noor-amara'],
   }
 }
 
+export function emptyBelongings(id) {
+  return {
+    signedIn: false,
+    items: [],
+    at: '',
+    signedOutAt: '',
+    locker: id === 'ZURA-2207' ? 'Locker 6' : 'Locker 4',
+    history: [],
+  }
+}
+
+export function belongingCategory(name) {
+  return /phone|device|watch|laptop|tablet/i.test(name || '') ? 'Device' : 'Personal'
+}
+
+export function normalizeBelonging(item) {
+  if (!item) return null
+  if (typeof item === 'string') {
+    const name = item.trim()
+    if (!name) return null
+    return { name, category: belongingCategory(name), quantity: 1 }
+  }
+  const name = String(item.name || '').trim()
+  if (!name) return null
+  const quantity = Number(item.quantity)
+  return {
+    name,
+    category: item.category || belongingCategory(name),
+    quantity: quantity > 0 ? quantity : 1,
+  }
+}
+
+export function normalizeBelongings(belongings, seed) {
+  const fallback = seed || emptyBelongings()
+  const current = belongings && typeof belongings === 'object' ? belongings : fallback
+  return {
+    signedIn: Boolean(current.signedIn),
+    items: (current.items || []).map(normalizeBelonging).filter(Boolean),
+    at: current.at || '',
+    signedOutAt: current.signedOutAt || '',
+    locker: current.locker || fallback.locker || 'Staff locker',
+    history: Array.isArray(current.history) ? current.history : [],
+  }
+}
+
+function firstClause(text) {
+  const value = (text || '').trim()
+  const cut = value.split(/[.!?]/)[0]
+  return cut || value
+}
+
+export function seedIssues(bundle, therapistName) {
+  const issues = []
+  for (const query of bundle.queries || []) {
+    issues.push({
+      id: `iss-${query.id}`,
+      title: query.subject,
+      place: 'Queries',
+      date: query.opened,
+      time: '09:00',
+      status: query.status === 'resolved' ? 'done' : 'open',
+      notedBy: therapistName,
+      body: query.body,
+      evidence: query.resolution || '',
+      taskId: '',
+    })
+  }
+  for (const item of bundle.escalations || []) {
+    issues.push({
+      id: `iss-${item.id}`,
+      title: firstClause(item.need || item.description),
+      place: item.area,
+      date: item.opened,
+      time: '09:00',
+      status: item.status === 'resolved' ? 'done' : 'open',
+      notedBy: therapistName,
+      body: item.description,
+      evidence: item.need || item.update || '',
+      taskId: '',
+    })
+  }
+  return issues
+}
+
+export function afterClockOutRoute(belongings) {
+  return belongings?.signedIn ? 'endshift' : 'shift'
+}
+
 export function createBundle(id) {
-  if (id === 'ZURA-2207') return noorBundle()
-  return amaraBundle()
+  const bundle = id === 'ZURA-2207' ? noorBundle() : amaraBundle()
+  const therapist = THERAPISTS[id] || THERAPISTS['ZURA-4418']
+  return {
+    ...bundle,
+    belongings: normalizeBelongings(bundle.belongings, emptyBelongings(id)),
+    issues: Array.isArray(bundle.issues) ? bundle.issues : seedIssues(bundle, therapist.name),
+  }
 }
 
 export const ANNOUNCE_NEW_FROM = '2026-11-17'

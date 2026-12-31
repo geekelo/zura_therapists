@@ -1,5 +1,15 @@
 import { createContext, useContext, useEffect, useReducer } from 'react'
-import { THERAPISTS, createBundle, createHouse, uid, APP_TODAY, hoursBetween } from './data'
+import {
+  THERAPISTS,
+  createBundle,
+  createHouse,
+  uid,
+  APP_TODAY,
+  hoursBetween,
+  normalizeBelonging,
+  normalizeBelongings,
+  emptyBelongings,
+} from './data'
 
 const Ctx = createContext(null)
 const SESSION_KEY = 'zura.session'
@@ -32,7 +42,8 @@ function loadBundle(id) {
       if (parsed && Array.isArray(parsed.tasks) && Array.isArray(parsed.messages)) {
         const seed = createBundle(id)
         if (!Array.isArray(parsed.attendance)) parsed.attendance = seed.attendance
-        if (!parsed.belongings || typeof parsed.belongings !== 'object') parsed.belongings = seed.belongings
+        parsed.belongings = normalizeBelongings(parsed.belongings, seed.belongings)
+        if (!Array.isArray(parsed.issues)) parsed.issues = seed.issues
         if (!Array.isArray(parsed.seenAnnouncements)) parsed.seenAnnouncements = seed.seenAnnouncements
         if (!Array.isArray(parsed.seenTalk)) parsed.seenTalk = seed.seenTalk
         return parsed
@@ -78,6 +89,7 @@ function init() {
       selectedMessageId: null,
       selectedPostId: null,
       selectedAnnouncementId: null,
+      selectedIssueId: null,
     }
   }
   return {
@@ -90,6 +102,7 @@ function init() {
     selectedMessageId: null,
     selectedPostId: null,
     selectedAnnouncementId: null,
+    selectedIssueId: null,
   }
 }
 
@@ -110,6 +123,7 @@ function reducer(state, action) {
         selectedMessageId: null,
         selectedPostId: null,
         selectedAnnouncementId: null,
+        selectedIssueId: null,
       }
     case 'logout':
       return {
@@ -122,6 +136,7 @@ function reducer(state, action) {
         selectedMessageId: null,
         selectedPostId: null,
         selectedAnnouncementId: null,
+        selectedIssueId: null,
       }
     case 'go':
       return {
@@ -133,6 +148,7 @@ function reducer(state, action) {
         selectedPostId: action.selectedPostId !== undefined ? action.selectedPostId : state.selectedPostId,
         selectedAnnouncementId:
           action.selectedAnnouncementId !== undefined ? action.selectedAnnouncementId : state.selectedAnnouncementId,
+        selectedIssueId: action.selectedIssueId !== undefined ? action.selectedIssueId : state.selectedIssueId,
       }
     case 'clearFlash':
       return { ...state, flash: null }
@@ -378,29 +394,119 @@ function reducer(state, action) {
       )
     }
     case 'signBelongings': {
-      const current = state.bundle.belongings || { signedIn: false, items: [], at: '' }
+      const current = normalizeBelongings(state.bundle.belongings, emptyBelongings(state.therapistId))
       if (current.signedIn) return { ...state, flash: 'Your belongings are already signed in.' }
-      const items = (action.items || []).filter(Boolean)
+      const items = (action.items || []).map(normalizeBelonging).filter(Boolean)
       if (!items.length) return { ...state, flash: 'Choose at least one item to sign in.' }
       return withBundle(
         state,
         (bundle) => ({
           ...bundle,
-          belongings: { signedIn: true, items, at: action.time },
+          belongings: {
+            ...current,
+            signedIn: true,
+            items,
+            at: action.time,
+            signedOutAt: '',
+          },
         }),
         `Belongings signed in at ${action.time}.`,
       )
     }
     case 'returnBelongings': {
-      const current = state.bundle.belongings || { signedIn: false, items: [], at: '' }
+      const current = normalizeBelongings(state.bundle.belongings, emptyBelongings(state.therapistId))
       if (!current.signedIn) return { ...state, flash: 'No belongings are signed in.' }
+      const signedOutAt = action.time || current.signedOutAt || ''
       return withBundle(
         state,
         (bundle) => ({
           ...bundle,
-          belongings: { signedIn: false, items: [], at: '' },
+          belongings: {
+            ...current,
+            signedIn: false,
+            items: [],
+            signedOutAt,
+            history: [
+              {
+                id: uid(),
+                date: APP_TODAY,
+                signedInAt: current.at,
+                signedOutAt,
+                items: current.items,
+                locker: current.locker,
+              },
+              ...current.history,
+            ],
+          },
         }),
         'Belongings returned.',
+      )
+    }
+    case 'addIssue': {
+      const title = action.title.trim()
+      const body = action.body.trim()
+      if (!title || !body) return { ...state, flash: 'Write the issue and a short description.' }
+      const item = {
+        id: uid(),
+        title,
+        place: action.place.trim() || 'Floor',
+        date: APP_TODAY,
+        time: action.time,
+        status: 'open',
+        notedBy: action.from,
+        body,
+        evidence: (action.evidence || '').trim(),
+        taskId: '',
+      }
+      return withBundle(
+        state,
+        (bundle) => ({
+          ...bundle,
+          issues: [item, ...(bundle.issues || [])],
+        }),
+        'Issue logged.',
+      )
+    }
+    case 'convertIssue': {
+      const issues = state.bundle.issues || []
+      const issue = issues.find((entry) => entry.id === action.id)
+      if (!issue) return { ...state, flash: 'That issue is not on your list.' }
+      if (issue.taskId) return { ...state, flash: 'This issue is already a task.' }
+      const taskId = uid()
+      const task = {
+        id: taskId,
+        type: 'operations',
+        title: issue.title,
+        time: issue.time ? `${issue.time}–${issue.time}` : '17:00–17:00',
+        date: APP_TODAY,
+        place: issue.place,
+        detail: issue.body,
+        status: 'assigned',
+        channel: '',
+        checklist: [],
+        notes: [],
+        issueId: issue.id,
+      }
+      return withBundle(
+        state,
+        (bundle) => ({
+          ...bundle,
+          tasks: [task, ...bundle.tasks],
+          issues: issues.map((entry) => (entry.id === issue.id ? { ...entry, taskId } : entry)),
+        }),
+        'Issue converted to your task.',
+      )
+    }
+    case 'closeIssue': {
+      return withBundle(
+        state,
+        (bundle) => ({
+          ...bundle,
+          issues: (bundle.issues || []).map((entry) =>
+            entry.id === action.id ? { ...entry, status: 'done' } : entry,
+          ),
+        }),
+        'Issue marked done.',
       )
     }
     case 'ensureFloor': {
@@ -428,14 +534,16 @@ function reducer(state, action) {
         (!Array.isArray(bundle.seenAnnouncements) ||
           !Array.isArray(bundle.seenTalk) ||
           !bundle.belongings ||
-          typeof bundle.belongings !== 'object')
+          typeof bundle.belongings !== 'object' ||
+          !Array.isArray(bundle.issues))
       ) {
         const seed = createBundle(state.therapistId)
         bundle = {
           ...bundle,
           seenAnnouncements: Array.isArray(bundle.seenAnnouncements) ? bundle.seenAnnouncements : seed.seenAnnouncements,
           seenTalk: Array.isArray(bundle.seenTalk) ? bundle.seenTalk : seed.seenTalk,
-          belongings: bundle.belongings && typeof bundle.belongings === 'object' ? bundle.belongings : seed.belongings,
+          belongings: normalizeBelongings(bundle.belongings, seed.belongings),
+          issues: Array.isArray(bundle.issues) ? bundle.issues : seed.issues,
         }
       }
       if (house === state.house && bundle === state.bundle) return state
@@ -628,7 +736,8 @@ export function StoreProvider({ children }) {
       (!Array.isArray(state.bundle.seenAnnouncements) ||
         !Array.isArray(state.bundle.seenTalk) ||
         !state.bundle.belongings ||
-        typeof state.bundle.belongings !== 'object')
+        typeof state.bundle.belongings !== 'object' ||
+        !Array.isArray(state.bundle.issues))
     if (houseMissing || bundleMissing) dispatch({ type: 'ensureFloor' })
   }, [state.house, state.bundle])
 
@@ -662,6 +771,9 @@ export function StoreProvider({ children }) {
     },
     openAnnouncement(id) {
       dispatch({ type: 'go', route: 'announcements', selectedAnnouncementId: id })
+    },
+    openIssue(id) {
+      dispatch({ type: 'go', route: 'accountability', selectedIssueId: id })
     },
     selectTask(id) {
       dispatch({ type: 'selectTask', id })
@@ -708,8 +820,17 @@ export function StoreProvider({ children }) {
     signBelongings(items, time) {
       dispatch({ type: 'signBelongings', items, time })
     },
-    returnBelongings() {
-      dispatch({ type: 'returnBelongings' })
+    returnBelongings(time) {
+      dispatch({ type: 'returnBelongings', time })
+    },
+    addIssue(payload) {
+      dispatch({ type: 'addIssue', ...payload })
+    },
+    convertIssue(id) {
+      dispatch({ type: 'convertIssue', id })
+    },
+    closeIssue(id) {
+      dispatch({ type: 'closeIssue', id })
     },
     seeAnnouncement(id) {
       dispatch({ type: 'seeAnnouncement', id })
