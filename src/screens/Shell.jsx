@@ -19,6 +19,9 @@ import Posts from './Posts'
 import Timeline from './Timeline'
 import Notifications from './Notifications'
 import Accountability from './Accountability'
+import Rooms, { SocialRoom, StandardsRoom } from './Rooms'
+import Belongings, { EndShift } from './Belongings'
+import ShiftComplete from './ShiftComplete'
 
 const SCREENS = {
   posts: Timeline,
@@ -27,8 +30,11 @@ const SCREENS = {
   accountability: Accountability,
   today: Today,
   messages: Messages,
+  rooms: Rooms,
   tasks: Tasks,
   sessions: Sessions,
+  social: SocialRoom,
+  standards: StandardsRoom,
   reviews: Reviews,
   applications: Applications,
   learning: Learning,
@@ -37,6 +43,9 @@ const SCREENS = {
   escalate: Escalate,
   bio: Bio,
   attendance: Attendance,
+  belongings: Belongings,
+  endshift: EndShift,
+  shift: ShiftComplete,
   announcements: Announcements,
   chat: Chat,
 }
@@ -46,23 +55,25 @@ const TABS = [
     id: 'home',
     label: 'Home',
     primary: 'today',
-    routes: ['today', 'posts', 'post', 'notifications', 'accountability', 'chat', 'announcements', 'attendance'],
+    routes: ['today', 'posts', 'post', 'notifications', 'chat', 'attendance', 'belongings', 'endshift', 'shift'],
     extras: [
       { id: 'today', label: 'Home' },
       { id: 'posts', label: 'Timeline' },
       { id: 'notifications', label: 'Notifications' },
       { id: 'chat', label: 'Chat' },
-      { id: 'announcements', label: 'Announcements' },
       { id: 'attendance', label: 'Attendance' },
     ],
   },
   {
     id: 'rooms',
     label: 'Rooms',
-    primary: 'tasks',
-    routes: ['tasks', 'sessions'],
+    primary: 'rooms',
+    routes: ['rooms', 'tasks', 'sessions', 'announcements', 'accountability', 'social', 'standards'],
     extras: [
+      { id: 'rooms', label: 'Rooms' },
       { id: 'tasks', label: 'Tasks' },
+      { id: 'announcements', label: 'Announcements' },
+      { id: 'accountability', label: 'Accountability' },
       { id: 'sessions', label: 'Psychotherapy' },
     ],
   },
@@ -151,7 +162,20 @@ export default function Shell() {
   const chatNew = unreadTalk(house.talk, therapist.name, bundle.seenTalk).length
   const activeTab = tabFor(route)
   const onHome = route === 'today'
-  const onConcept = route === 'posts' || route === 'notifications'
+  const onConcept = [
+    'posts',
+    'notifications',
+    'attendance',
+    'belongings',
+    'endshift',
+    'shift',
+    'rooms',
+    'tasks',
+    'announcements',
+    'accountability',
+    'social',
+    'standards',
+  ].includes(route)
 
   const groups = [
     {
@@ -161,10 +185,12 @@ export default function Shell() {
         { id: 'posts', label: 'Timeline' },
         { id: 'notifications', label: 'Notifications', badge: noticeNew },
         { id: 'attendance', label: 'Attendance', dot: !clockedIn },
+        { id: 'rooms', label: 'Rooms' },
         { id: 'messages', label: 'Messages', badge: unread },
         { id: 'chat', label: 'Chat', badge: chatNew },
         { id: 'announcements', label: 'Announcements', badge: announceNew },
         { id: 'tasks', label: 'Tasks', badge: openTasks },
+        { id: 'accountability', label: 'Accountability' },
       ],
     },
     {

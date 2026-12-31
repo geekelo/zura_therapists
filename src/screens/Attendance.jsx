@@ -1,163 +1,148 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '../store'
-import { APP_TODAY, clockStamp, describeDay, minutesOf, prettyDate, weekday } from '../data'
-import { Empty, PageHead, Segment, StatusPill } from '../ui'
-
-const FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'present', label: 'Present' },
-  { id: 'late', label: 'Late' },
-  { id: 'absent', label: 'Absent' },
-  { id: 'leave', label: 'Leave' },
-]
-
-export function ClockCard() {
-  const { therapist, bundle, clockIn, clockOut, go, route } = useStore()
-  const today = (bundle.attendance || []).find((day) => day.date === APP_TODAY)
-  const view = describeDay(today, therapist.shift)
-  const [start, end] = therapist.shift.split('–')
-  const stillIn = today?.clockIn && !today.clockOut
-
-  return (
-    <section className="card clock-card">
-      <span className="row-top">
-        <p className="kicker">Shift {therapist.shift}</p>
-        {today ? <StatusPill status={view.status} /> : <StatusPill status="due" />}
-      </span>
-      {view.status === 'due' ? (
-        <>
-          <h2>Not clocked in</h2>
-          <p>The book starts at {start}. Arriving more than ten minutes after that is marked late.</p>
-        </>
-      ) : null}
-      {stillIn ? (
-        <>
-          <p className="clock-time">{today.clockIn}</p>
-          <p>{view.late ? `Late against the ${start} start. You are on the floor until ${end}.` : `On the floor until ${end}.`}</p>
-        </>
-      ) : null}
-      {today?.clockOut ? (
-        <>
-          <p className="clock-time">
-            {today.clockIn}–{today.clockOut}
-          </p>
-          <p>{view.hours ? `${view.hours} on the floor.` : 'Today is closed.'}</p>
-        </>
-      ) : null}
-      <div className="actions">
-        {view.status === 'due' ? (
-          <button type="button" className="btn primary" onClick={() => clockIn(clockStamp())}>
-            Clock in
-          </button>
-        ) : null}
-        {stillIn ? (
-          <button type="button" className="btn primary" onClick={() => clockOut(clockStamp())}>
-            Clock out
-          </button>
-        ) : null}
-        {route !== 'attendance' ? (
-          <button type="button" className="btn ghost small" onClick={() => go('attendance')}>
-            See attendance
-          </button>
-        ) : null}
-      </div>
-    </section>
-  )
-}
+import {
+  APP_TODAY,
+  afterClockOutRoute,
+  clockStamp,
+  describeDay,
+  displayClock,
+  dutyBetween,
+  prettyDate,
+  weekday,
+} from '../data'
 
 function monthLabel(key) {
   const [year, month] = key.split('-').map(Number)
   return new Date(year, month - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 }
 
-function monthHours(records) {
-  const minutes = records.reduce((total, day) => {
-    if (!day.clockIn || !day.clockOut) return total
-    const span = minutesOf(day.clockOut) - minutesOf(day.clockIn)
-    return span > 0 ? total + span : total
-  }, 0)
-  const hours = Math.floor(minutes / 60)
-  const mins = minutes % 60
-  return mins ? `${hours}h ${mins}m` : `${hours}h`
+export function ClockCard() {
+  return <AttendanceClock />
 }
 
-export default function Attendance() {
-  const { therapist, bundle } = useStore()
-  const records = bundle.attendance || []
-  const months = [...new Set(records.map((day) => day.date.slice(0, 7)))].sort((a, b) => b.localeCompare(a))
-  const [picked, setMonth] = useState('')
-  const month = months.includes(picked) ? picked : months.find((item) => item === APP_TODAY.slice(0, 7)) || months[0] || ''
-  const [filter, setFilter] = useState('all')
-  const inMonth = records.filter((day) => day.date.startsWith(month))
-  const described = inMonth.map((day) => ({ day, view: describeDay(day, therapist.shift) }))
-  const visible = described.filter((item) => filter === 'all' || item.view.status === filter)
-  const count = (status) => described.filter((item) => item.view.status === status).length
+function AttendanceClock() {
+  const { therapist, bundle, clockIn, clockOut, go } = useStore()
+  const today = (bundle.attendance || []).find((day) => day.date === APP_TODAY)
+  const view = describeDay(today, therapist.shift)
+  const stillIn = Boolean(today?.clockIn && !today.clockOut)
+  const closed = Boolean(today?.clockOut)
+  const [, end] = therapist.shift.split('–')
+  const [now, setNow] = useState(clockStamp())
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(clockStamp()), 30000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const status = closed ? 'Clocked out' : stillIn ? 'Clocked in' : 'Not clocked in'
+  const stamp = closed ? today.clockOut : stillIn ? today.clockIn : now
+  const duty = stillIn ? dutyBetween(today.clockIn, now) : closed ? view.hours || dutyBetween(today.clockIn, today.clockOut) : '0h'
+
+  function leaveShift() {
+    const time = clockStamp()
+    clockOut(time)
+    go(afterClockOutRoute(bundle.belongings))
+  }
 
   return (
     <>
-      <PageHead
-        eyebrow={therapist.branch}
-        title="Attendance"
-        lede="Clock in when you reach the floor, and clock out when you leave. The month below is what the house has already recorded."
-      />
-      <ClockCard />
-      <section className="stats">
-          <article className="stat card">
-            <span className="kicker">Present</span>
-            <b>{count('present')}</b>
-            <span>On time, closed</span>
-          </article>
-          <article className="stat card">
-            <span className="kicker">Late</span>
-            <b>{count('late')}</b>
-            <span>After the ten-minute grace</span>
-          </article>
-          <article className="stat card">
-            <span className="kicker">Absent</span>
-            <b>{count('absent')}</b>
-            <span>Called off the book</span>
-          </article>
-          <article className="stat card">
-            <span className="kicker">Hours</span>
-            <b className="money">{monthHours(inMonth)}</b>
-            <span>Closed days this month</span>
-          </article>
-        </section>
-      <Segment
-        label="Month"
-        value={month}
-        onChange={setMonth}
-        options={months.map((item) => ({ id: item, label: monthLabel(item) }))}
-      />
-      <Segment label="Attendance type" value={filter} onChange={setFilter} options={FILTERS} />
-      {visible.length === 0 ? (
-        <Empty>Nothing in this set.</Empty>
-      ) : (
-        <div className="stack">
-          {visible
-            .slice()
-            .sort((a, b) => b.day.date.localeCompare(a.day.date))
-            .map(({ day, view }) => (
-              <article key={day.id} className="card">
-                <span className="row-top">
-                  <span className="kicker">
-                    {day.date === APP_TODAY ? 'Today' : weekday(day.date)} · {prettyDate(day.date)}
-                  </span>
-                  <StatusPill status={view.status} />
-                </span>
-                <h2>
-                  {day.clockIn ? `${day.clockIn}${day.clockOut ? `–${day.clockOut}` : ''}` : day.kind === 'leave' ? 'Leave' : 'Did not attend'}
-                </h2>
-                <p className="meta">
-                  {view.hours ? `${view.hours}` : ''}
-                  {view.hours && day.note ? ' · ' : ''}
-                  {day.note}
-                  {!view.hours && !day.note && day.clockIn && !day.clockOut ? 'Still on the floor.' : ''}
-                </p>
-              </article>
-            ))}
+      <article className="clock-hero">
+        <p>{status}</p>
+        <strong>{displayClock(stamp)}</strong>
+        <span>{stillIn || closed ? 'Time kept automatically' : `Scheduled ${displayClock(therapist.shift.split('–')[0])}`}</span>
+      </article>
+      <dl className="clock-meta">
+        <div>
+          <dt>Expected closing time</dt>
+          <dd>{displayClock(end)}</dd>
         </div>
-      )}
+        <div>
+          <dt>Time on duty</dt>
+          <dd>{duty}</dd>
+        </div>
+      </dl>
+      {view.status === 'due' ? (
+        <button type="button" className="home-btn primary" onClick={() => clockIn(clockStamp())}>
+          Clock in
+        </button>
+      ) : null}
+      {stillIn ? (
+        <button type="button" className="home-btn primary" onClick={leaveShift}>
+          Clock out
+        </button>
+      ) : null}
+      {closed ? (
+        <button type="button" className="home-btn primary" onClick={() => go('shift')}>
+          View shift complete
+        </button>
+      ) : null}
     </>
+  )
+}
+
+export default function Attendance() {
+  const { therapist, bundle, go } = useStore()
+  const records = bundle.attendance || []
+  const months = [...new Set(records.map((day) => day.date.slice(0, 7)))].sort((a, b) => b.localeCompare(a))
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [month, setMonth] = useState(APP_TODAY.slice(0, 7))
+  const activeMonth = months.includes(month) ? month : months[0] || ''
+  const visible = records
+    .filter((day) => day.date.startsWith(activeMonth))
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date))
+
+  return (
+    <div className="staff-screen">
+      <header className="staff-home-head">
+        <h1>Attendance</h1>
+        <p>Clock in at arrival and clock out when leaving</p>
+      </header>
+      <AttendanceClock />
+      <button type="button" className="staff-link" onClick={() => go('belongings', { selectedIssueId: null })}>
+        My belongings
+      </button>
+      <button type="button" className="staff-link" onClick={() => setHistoryOpen((open) => !open)}>
+        {historyOpen ? 'Hide attendance history' : 'Attendance history'}
+      </button>
+      {historyOpen ? (
+        <section className="home-block">
+          <div className="notice-filters" role="tablist" aria-label="Attendance month">
+            {months.slice(0, 2).map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={activeMonth === item}
+                className={activeMonth === item ? 'on' : ''}
+                onClick={() => setMonth(item)}
+              >
+                {monthLabel(item)}
+              </button>
+            ))}
+          </div>
+          <div className="update-feed">
+            {visible.map((day) => {
+              const view = describeDay(day, therapist.shift)
+              const line = day.clockIn
+                ? `${displayClock(day.clockIn)}${day.clockOut ? ` – ${displayClock(day.clockOut)}` : ''}`
+                : day.kind === 'leave'
+                  ? 'Leave'
+                  : 'Did not attend'
+              return (
+                <article key={day.id} className="update-row">
+                  <strong>{line}</strong>
+                  <span>
+                    {day.date === APP_TODAY ? 'Today' : weekday(day.date)} · {prettyDate(day.date)}
+                    {view.hours ? ` · ${view.hours}` : ''}
+                    {day.note ? ` · ${day.note}` : ''}
+                  </span>
+                </article>
+              )
+            })}
+          </div>
+        </section>
+      ) : null}
+    </div>
   )
 }
